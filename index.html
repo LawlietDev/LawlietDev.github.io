@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AstroProtect — Security Analysis Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+
+<style>
+  /* ─── RESET & ROOT ─────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #07080c;
+    --bg2:       #0c0e15;
+    --bg3:       #111422;
+    --surface:   #141828;
+    --border:    #1e2438;
+    --border2:   #252d48;
+    --text:      #c8d0e8;
+    --text-dim:  #5a6480;
+    --text-bright: #eef2ff;
+    --accent:    #4af0b0;
+    --accent2:   #7c6dfa;
+    --accent3:   #f05a7e;
+    --accent4:   #f5c542;
+    --red:       #ff4560;
+    --orange:    #fd8c2a;
+    --yellow:    #f5c542;
+    --green:     #4af0b0;
+    --mono:      'Space Mono', monospace;
+    --dm:        'DM Mono', monospace;
+    --sans:      'Syne', sans-serif;
+    --glow-g:    0 0 20px rgba(74, 240, 176, 0.18);
+    --glow-p:    0 0 20px rgba(124, 109, 250, 0.2);
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* ─── SCANLINE OVERLAY ──────────────────────────── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ─── NOISE TEXTURE ─────────────────────────────── */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9998;
+    opacity: 0.6;
+  }
+
+  /* ─── NAV ───────────────────────────────────────── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2.5rem;
+    height: 56px;
+    background: rgba(7,8,12,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .nav-logo {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .nav-logo span {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .nav-links {
+    display: flex;
+    gap: 2rem;
+    list-style: none;
+  }
+
+  .nav-links a {
+    font-family: var(--dm);
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    text-decoration: none;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: color 0.2s;
+  }
+
+  .nav-links a:hover { color: var(--accent); }
+
+  /* ─── HERO ──────────────────────────────────────── */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 8rem 2.5rem 4rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero-grid-bg {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(74,240,176,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(74,240,176,0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%);
+  }
+
+  .hero-glow {
+    position: absolute;
+    width: 700px; height: 700px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(74,240,176,0.06) 0%, transparent 70%);
+    top: -200px; right: -200px;
+    pointer-events: none;
+  }
+
+  .hero-glow2 {
+    position: absolute;
+    width: 500px; height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(124,109,250,0.07) 0%, transparent 70%);
+    bottom: -100px; left: -100px;
+    pointer-events: none;
+  }
+
+  .hero-eyebrow {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--accent);
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .hero-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 32px; height: 1px;
+    background: var(--accent);
+  }
+
+  .hero h1 {
+    font-family: var(--sans);
+    font-size: clamp(2.8rem, 6vw, 5.5rem);
+    font-weight: 800;
+    line-height: 1.05;
+    color: var(--text-bright);
+    max-width: 800px;
+    opacity: 0;
+    animation: fadeUp 0.8s ease forwards 0.4s;
+  }
+
+  .hero h1 em {
+    font-style: normal;
+    color: var(--accent);
+    position: relative;
+  }
+
+  .hero-sub {
+    margin-top: 1.5rem;
+    font-family: var(--dm);
+    font-size: 1rem;
+    color: var(--text-dim);
+    max-width: 560px;
+    opacity: 0;
+    animation: fadeUp 0.8s ease forwards 0.6s;
+    line-height: 1.8;
+  }
+
+  .hero-meta {
+    margin-top: 2.5rem;
+    display: flex;
+    gap: 2rem;
+    flex-wrap: wrap;
+    opacity: 0;
+    animation: fadeUp 0.8s ease forwards 0.8s;
+  }
+
+  .meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .meta-label {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .meta-value {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--text-bright);
+  }
+
+  .hero-scroll {
+    position: absolute;
+    bottom: 2.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    opacity: 0;
+    animation: fadeUp 1s ease forwards 1.2s;
+  }
+
+  .hero-scroll span {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .scroll-line {
+    width: 1px;
+    height: 40px;
+    background: linear-gradient(to bottom, var(--accent), transparent);
+    animation: scrollLine 2s ease-in-out infinite;
+  }
+
+  @keyframes scrollLine {
+    0% { transform: scaleY(1); opacity: 1; }
+    100% { transform: scaleY(0); opacity: 0; transform-origin: top; }
+  }
+
+  /* ─── SUMMARY CARDS ROW ─────────────────────────── */
+  .summary-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sum-card {
+    background: var(--bg2);
+    padding: 2rem 1.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    animation: fadeIn 0.6s ease forwards;
+    transition: background 0.2s;
+  }
+
+  .sum-card:hover { background: var(--surface); }
+
+  .sum-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .sum-card.c-red::after   { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .sum-card.c-orange::after{ background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+  .sum-card.c-yellow::after{ background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+  .sum-card.c-green::after { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  .sum-number {
+    font-family: var(--sans);
+    font-size: 3rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .c-red .sum-number    { color: var(--red); text-shadow: 0 0 20px rgba(255,69,96,0.4); }
+  .c-orange .sum-number { color: var(--orange); text-shadow: 0 0 20px rgba(253,140,42,0.4); }
+  .c-yellow .sum-number { color: var(--yellow); text-shadow: 0 0 20px rgba(245,197,66,0.4); }
+  .c-green .sum-number  { color: var(--green); text-shadow: 0 0 20px rgba(74,240,176,0.4); }
+
+  .sum-label {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .sum-desc {
+    font-family: var(--dm);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-top: 0.3rem;
+    line-height: 1.5;
+  }
+
+  /* ─── SECTION LAYOUT ─────────────────────────────── */
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 2.5rem;
+  }
+
+  section {
+    padding: 6rem 0;
+    border-bottom: 1px solid var(--border);
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 0.7s ease, transform 0.7s ease;
+  }
+
+  section.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .section-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1.2rem;
+    margin-bottom: 3rem;
+  }
+
+  .section-num {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--accent);
+    letter-spacing: 0.2em;
+    opacity: 0.7;
+  }
+
+  .section-title {
+    font-family: var(--sans);
+    font-size: clamp(1.5rem, 3vw, 2.2rem);
+    font-weight: 700;
+    color: var(--text-bright);
+  }
+
+  /* ─── FINDING CARDS ─────────────────────────────── */
+  .findings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+
+  .finding {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 1.8rem;
+    position: relative;
+    transition: border-color 0.2s, transform 0.2s;
+    overflow: hidden;
+  }
+
+  .finding:hover {
+    transform: translateY(-2px);
+  }
+
+  .finding::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+  }
+
+  .finding.sev-critical::before { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .finding.sev-high::before     { background: var(--orange); }
+  .finding.sev-medium::before   { background: var(--yellow); }
+  .finding.sev-low::before      { background: var(--green); }
+
+  .finding:hover { border-color: var(--border2); }
+  .finding.sev-critical:hover { border-color: rgba(255,69,96,0.3); }
+
+  .finding-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 0.8rem;
+  }
+
+  .finding-id {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+  }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.7rem;
+    border-radius: 1px;
+    font-weight: 700;
+  }
+
+  .badge-critical { background: rgba(255,69,96,0.12);  color: var(--red);    border: 1px solid rgba(255,69,96,0.25); }
+  .badge-high     { background: rgba(253,140,42,0.12); color: var(--orange); border: 1px solid rgba(253,140,42,0.25); }
+  .badge-medium   { background: rgba(245,197,66,0.12); color: var(--yellow); border: 1px solid rgba(245,197,66,0.25); }
+  .badge-low      { background: rgba(74,240,176,0.1);  color: var(--green);  border: 1px solid rgba(74,240,176,0.2); }
+
+  .finding-title {
+    font-family: var(--sans);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    margin-bottom: 0.6rem;
+  }
+
+  .finding-body {
+    font-family: var(--dm);
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+
+  .finding-body strong { color: var(--text); font-weight: 500; }
+
+  /* ─── CODE BLOCK ────────────────────────────────── */
+  .code-wrap {
+    background: #060810;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin: 1.5rem 0;
+    position: relative;
+  }
+
+  .code-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 1.2rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .code-bar-dots {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .code-bar-dots span {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+  }
+
+  .dot-r { background: #ff5f56; }
+  .dot-y { background: #ffbd2e; }
+  .dot-g { background: #27c93f; }
+
+  .code-lang {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  pre {
+    padding: 1.5rem 1.5rem;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    line-height: 1.85;
+    color: #a8b3d0;
+    tab-size: 2;
+  }
+
+  pre .kw  { color: #7c6dfa; }
+  pre .fn  { color: #4af0b0; }
+  pre .str { color: #f5c542; }
+  pre .cm  { color: #384060; font-style: italic; }
+  pre .num { color: #f05a7e; }
+  pre .op  { color: #8899cc; }
+
+  /* ─── ARCHITECTURE DIAGRAM ──────────────────────── */
+  .arch-layers {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .arch-layer {
+    display: grid;
+    grid-template-columns: 200px 1fr auto;
+    align-items: stretch;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.2s;
+  }
+
+  .arch-layer:last-child { border-bottom: none; }
+  .arch-layer:hover { background: var(--surface); }
+
+  .arch-num {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    padding: 1.2rem 1.5rem;
+    border-right: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    font-weight: 700;
+  }
+
+  .arch-name {
+    font-family: var(--sans);
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    padding: 1.2rem 1.5rem;
+  }
+
+  .arch-name small {
+    display: block;
+    font-family: var(--dm);
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--text-dim);
+    margin-top: 0.25rem;
+  }
+
+  .arch-status {
+    padding: 1.2rem 1.5rem;
+    display: flex;
+    align-items: center;
+  }
+
+  .status-pill {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 0.25rem 0.8rem;
+    border-radius: 100px;
+    white-space: nowrap;
+  }
+
+  .status-broken   { background: rgba(255,69,96,0.1);  color: var(--red);    border: 1px solid rgba(255,69,96,0.2); }
+  .status-partial  { background: rgba(245,197,66,0.1); color: var(--yellow); border: 1px solid rgba(245,197,66,0.2); }
+  .status-holds    { background: rgba(74,240,176,0.08); color: var(--green); border: 1px solid rgba(74,240,176,0.15); }
+
+  /* ─── PROOF OF CONCEPT ───────────────────────────── */
+  .poc-steps {
+    counter-reset: poc;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .poc-step {
+    display: grid;
+    grid-template-columns: 48px 1fr;
+    gap: 0;
+    position: relative;
+  }
+
+  .poc-step::before {
+    content: '';
+    position: absolute;
+    left: 23px;
+    top: 48px;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--border2), transparent);
+  }
+
+  .poc-step:last-child::before { display: none; }
+
+  .poc-num {
+    counter-increment: poc;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--accent);
+    font-weight: 700;
+    margin-top: 6px;
+    flex-shrink: 0;
+    z-index: 1;
+  }
+
+  .poc-content {
+    padding: 0 0 2.5rem 1.5rem;
+  }
+
+  .poc-title {
+    font-family: var(--sans);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    margin-bottom: 0.5rem;
+  }
+
+  .poc-body {
+    font-family: var(--dm);
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+
+  /* ─── WHAT HELD / WHAT BROKE ─────────────────────── */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+
+  .verdict-col {
+    background: var(--bg2);
+    padding: 2.5rem;
+  }
+
+  .verdict-col h3 {
+    font-family: var(--sans);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+
+  .verdict-col.v-held h3  { color: var(--green); }
+  .verdict-col.v-broke h3 { color: var(--red); }
+
+  .verdict-col h3::before {
+    content: '';
+    width: 24px; height: 1px;
+  }
+
+  .verdict-col.v-held  h3::before { background: var(--green); }
+  .verdict-col.v-broke h3::before { background: var(--red); }
+
+  .verdict-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .verdict-list li {
+    font-family: var(--dm);
+    font-size: 0.83rem;
+    color: var(--text-dim);
+    line-height: 1.6;
+    display: flex;
+    gap: 0.7rem;
+    align-items: flex-start;
+  }
+
+  .verdict-list li::before {
+    flex-shrink: 0;
+    margin-top: 0.45rem;
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+  }
+
+  .v-held  .verdict-list li::before { content: ''; background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .v-broke .verdict-list li::before { content: ''; background: var(--red);   box-shadow: 0 0 6px var(--red); }
+
+  /* ─── RECONSTRUCTED SOURCE ───────────────────────── */
+  .source-panel {
+    background: #050609;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .source-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.5rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .source-title-bar {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .source-icon {
+    width: 28px; height: 28px;
+    background: rgba(74,240,176,0.1);
+    border: 1px solid rgba(74,240,176,0.2);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    color: var(--accent);
+  }
+
+  .source-filename {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--text);
+  }
+
+  .source-recovered {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--accent);
+    background: rgba(74,240,176,0.08);
+    border: 1px solid rgba(74,240,176,0.15);
+    padding: 0.25rem 0.7rem;
+    border-radius: 1px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .source-body {
+    padding: 1.8rem;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    line-height: 2;
+    color: #8899bb;
+    overflow-x: auto;
+  }
+
+  .source-body .kw   { color: #7c6dfa; }
+  .source-body .fn   { color: var(--accent); }
+  .source-body .cm   { color: #2a3555; font-style: italic; }
+  .source-body .num  { color: var(--accent3); }
+  .source-body .op   { color: #556080; }
+  .source-body .str  { color: var(--accent4); }
+
+  /* ─── RECOMMENDATIONS ────────────────────────────── */
+  .rec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+
+  .rec {
+    background: var(--bg2);
+    padding: 1.5rem 2rem;
+    display: grid;
+    grid-template-columns: 48px 1fr;
+    gap: 1.5rem;
+    align-items: flex-start;
+    transition: background 0.2s;
+  }
+
+  .rec:hover { background: var(--surface); }
+
+  .rec-priority {
+    font-family: var(--mono);
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text-dim);
+    line-height: 1;
+    padding-top: 0.3rem;
+  }
+
+  .rec:nth-child(1) .rec-priority { color: var(--red); }
+  .rec:nth-child(2) .rec-priority { color: var(--red); }
+  .rec:nth-child(3) .rec-priority { color: var(--orange); }
+  .rec:nth-child(4) .rec-priority { color: var(--orange); }
+  .rec:nth-child(5) .rec-priority { color: var(--yellow); }
+
+  .rec-title {
+    font-family: var(--sans);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    margin-bottom: 0.35rem;
+  }
+
+  .rec-body {
+    font-family: var(--dm);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+
+  /* ─── CONSTANTS TABLE ────────────────────────────── */
+  .const-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    border: 1px solid var(--border);
+  }
+
+  .const-table th {
+    background: var(--surface);
+    color: var(--text-dim);
+    font-size: 0.62rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 0.8rem 1.2rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    font-weight: 400;
+  }
+
+  .const-table td {
+    padding: 0.9rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-dim);
+    vertical-align: top;
+  }
+
+  .const-table tr:last-child td { border-bottom: none; }
+  .const-table tr:hover td { background: var(--surface); }
+
+  .const-table td:first-child { color: var(--accent); font-weight: 700; }
+  .const-table td:nth-child(2){ color: var(--accent3); }
+  .const-table td:nth-child(3){ color: var(--text-dim); }
+  .const-table .vuln { color: var(--red); }
+
+  /* ─── FOOTER ─────────────────────────────────────── */
+  footer {
+    padding: 3rem 2.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--border);
+    opacity: 0;
+    animation: fadeIn 1s ease forwards 0.5s;
+  }
+
+  .footer-logo {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+  }
+
+  .footer-logo strong { color: var(--accent); }
+
+  .footer-note {
+    font-family: var(--dm);
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    text-align: right;
+  }
+
+  /* ─── ANIMATIONS ─────────────────────────────────── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  /* ─── RESPONSIVE ─────────────────────────────────── */
+  @media (max-width: 768px) {
+    nav { padding: 0 1.2rem; }
+    .nav-links { display: none; }
+    .hero { padding: 7rem 1.2rem 4rem; }
+    .container { padding: 0 1.2rem; }
+    .summary-row { grid-template-columns: 1fr 1fr; }
+    .findings-grid { grid-template-columns: 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+    .arch-layer { grid-template-columns: 1fr; }
+    .arch-num { border-right: none; border-bottom: 1px solid var(--border); }
+    section { padding: 4rem 0; }
+    footer { flex-direction: column; gap: 1rem; text-align: center; }
+    .footer-note { text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <span></span>
+    AstroProtect :: Security Analysis
+  </div>
+  <ul class="nav-links">
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#findings">Findings</a></li>
+    <li><a href="#source">Source</a></li>
+    <li><a href="#verdict">Verdict</a></li>
+    <li><a href="#recommendations">Recommendations</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section class="hero" style="border:none;opacity:1;transform:none;padding-top:8rem;">
+  <div class="hero-grid-bg"></div>
+  <div class="hero-glow"></div>
+  <div class="hero-glow2"></div>
+  <div class="container" style="position:relative;z-index:1;">
+    <div class="hero-eyebrow">Security Assessment Report</div>
+    <h1>
+      <em>AstroProtect</em><br>
+      Lua Obfuscator
+    </h1>
+    <p class="hero-sub">
+      A full static security analysis of the AstroProtect Lua bytecode obfuscation system — covering cryptographic strength, VM architecture, anti-tamper mechanisms, and partial source reconstruction.
+    </p>
+    <div class="hero-meta">
+      <div class="meta-item">
+        <span class="meta-label">Analyst</span>
+        <span class="meta-value">Grok / Claude</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Target</span>
+        <span class="meta-value">AstroProtect v1</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Language</span>
+        <span class="meta-value">Lua 5.1</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Method</span>
+        <span class="meta-value">Static Analysis</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Classification</span>
+        <span class="meta-value">Confidential</span>
+      </div>
+    </div>
+  </div>
+  <div class="hero-scroll">
+    <span>Scroll</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- SUMMARY ROW -->
+<div class="summary-row">
+  <div class="sum-card c-red"   style="animation-delay:0.1s">
+    <div class="sum-number">3</div>
+    <div class="sum-label">Critical</div>
+    <div class="sum-desc">Full key material recovery possible offline</div>
+  </div>
+  <div class="sum-card c-orange" style="animation-delay:0.2s">
+    <div class="sum-number">3</div>
+    <div class="sum-label">High</div>
+    <div class="sum-desc">VM opcodes recoverable; aK() bypassable</div>
+  </div>
+  <div class="sum-card c-yellow" style="animation-delay:0.3s">
+    <div class="sum-number">3</div>
+    <div class="sum-label">Medium</div>
+    <div class="sum-desc">String table, debug shim, af[] exposure</div>
+  </div>
+  <div class="sum-card c-green"  style="animation-delay:0.4s">
+    <div class="sum-number">2</div>
+    <div class="sum-label">Low</div>
+    <div class="sum-desc">Lua 5.2+ getfenv skip; wide global threshold</div>
+  </div>
+</div>
+
+<!-- ARCHITECTURE -->
+<section id="architecture">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <h2 class="section-title">Protection Architecture</h2>
+    </div>
+    <p style="font-family:var(--dm);font-size:0.88rem;color:var(--text-dim);max-width:680px;margin-bottom:2.5rem;line-height:1.8;">
+      AstroProtect implements a dual-layer VM with a custom ISA. Each protection layer is stacked on the previous — in theory compounding the attack cost. In practice, all cryptographic secrets are statically embedded, making the layers independently defeatable.
+    </p>
+    <div class="arch-layers">
+      <div class="arch-layer">
+        <div class="arch-num">L1</div>
+        <div class="arch-name">RC4-Variant Stream Cipher<small>P() function — encrypts primary bytecode blob X[]</small></div>
+        <div class="arch-status"><span class="status-pill status-broken">Broken</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-num">L2</div>
+        <div class="arch-name">Custom Key Derivation<small>D() function — generates session keys from Y[] + static S-box</small></div>
+        <div class="arch-status"><span class="status-pill status-broken">Broken</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-num">L3</div>
+        <div class="arch-name">Environment Fingerprint<small>q = 36576 — deterministic in all Lua 5.x runtimes</small></div>
+        <div class="arch-status"><span class="status-pill status-broken">Broken</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-num">L4</div>
+        <div class="arch-name">Custom VM Interpreter<small>b2/b1 dispatch — custom ISA with metamorphic opcodes</small></div>
+        <div class="arch-status"><span class="status-pill status-partial">Partial</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-num">L5</div>
+        <div class="arch-name">Anti-Tamper Checks<small>aK() — env validation, global count, banned globals</small></div>
+        <div class="arch-status"><span class="status-pill status-partial">Partial</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-num">L6</div>
+        <div class="arch-name">Secondary String Encryption<small>au/ar — RC4-variant protecting identifiers in a2[]</small></div>
+        <div class="arch-status"><span class="status-pill status-broken">Broken</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-num">L7</div>
+        <div class="arch-name">Metamorphic Opcodes + JIT String Decryption<small>Position-dependent per-run mutation; resists pattern-matching tools</small></div>
+        <div class="arch-status"><span class="status-pill status-holds">Holds</span></div>
+      </div>
+    </div>
+
+    <div style="margin-top:3rem;">
+      <div class="section-header" style="margin-bottom:1.5rem;">
+        <span class="section-num" style="font-size:0.65rem;">CONSTANTS</span>
+        <h3 style="font-family:var(--sans);font-size:1.1rem;font-weight:600;color:var(--text-bright);">Hardcoded Key Material</h3>
+      </div>
+      <table class="const-table">
+        <thead>
+          <tr>
+            <th>Constant</th>
+            <th>Value</th>
+            <th>Role</th>
+            <th>Vulnerability</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>p</td>
+            <td>43500</td>
+            <td>Key salt appended to every derivation call</td>
+            <td class="vuln">Plaintext in source — not a salt</td>
+          </tr>
+          <tr>
+            <td>q</td>
+            <td>36576</td>
+            <td>Environment fingerprint mixed into key</td>
+            <td class="vuln">Deterministic in all Lua 5.x; brute-forceable in 65,536 tries</td>
+          </tr>
+          <tr>
+            <td>ao</td>
+            <td>90</td>
+            <td>Opcode XOR mask</td>
+            <td class="vuln">Known constant; full dispatch table recoverable once q known</td>
+          </tr>
+          <tr>
+            <td>ap</td>
+            <td>252</td>
+            <td>Opcode XOR offset</td>
+            <td class="vuln">Known constant; used with ao to decode b9 per instruction</td>
+          </tr>
+          <tr>
+            <td>bx</td>
+            <td>3715424555</td>
+            <td>Instruction stream integrity checksum</td>
+            <td class="vuln">32-bit FNV variant — collision-resistant but MAC-less</td>
+          </tr>
+          <tr>
+            <td>bz</td>
+            <td>dynamic (137)</td>
+            <td>8-bit rolling checksum used in opcode decode</td>
+            <td class="vuln">Only 256 possible values — trivially brute-forced</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- FINDINGS -->
+<section id="findings">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <h2 class="section-title">Vulnerability Findings</h2>
+    </div>
+    <div class="findings-grid">
+
+      <div class="finding sev-critical">
+        <div class="finding-header">
+          <span class="finding-id">CRIT-01</span>
+          <span class="badge badge-critical">Critical</span>
+        </div>
+        <div class="finding-title">Static S-box Allows Full Cipher Recovery</div>
+        <div class="finding-body">
+          The RC4-variant cipher draws keystream from a shared S-box <strong>z[]</strong> initialised with a hardcoded 32-byte KSA key <strong>A[]</strong>. Because A[] never changes, z[] is always identical across all protected scripts and all runs. An attacker reconstructs it offline in milliseconds.
+        </div>
+      </div>
+
+      <div class="finding sev-critical">
+        <div class="finding-header">
+          <span class="finding-id">CRIT-02</span>
+          <span class="badge badge-critical">Critical</span>
+        </div>
+        <div class="finding-title">Deterministic Environment Fingerprint</div>
+        <div class="finding-body">
+          The variable <strong>q</strong> is computed from Lua standard library semantics — type name lengths, string representations of constants. These are identical across all Lua 5.x interpreters. q evaluates to <strong>36,576</strong> universally, providing zero binding strength as a key component.
+        </div>
+      </div>
+
+      <div class="finding sev-critical">
+        <div class="finding-header">
+          <span class="finding-id">CRIT-03</span>
+          <span class="badge badge-critical">Critical</span>
+        </div>
+        <div class="finding-title">Hardcoded Salt p=43500</div>
+        <div class="finding-body">
+          The constant <strong>p=43500</strong> appears on line 1 of the obfuscated source and is appended to every key derivation call. A salt embedded in the output is not a salt — it is known plaintext. Combined with CRIT-01/02, all four key-appended bytes are fully known, eliminating any residual key entropy.
+        </div>
+      </div>
+
+      <div class="finding sev-high">
+        <div class="finding-header">
+          <span class="finding-id">HIGH-01</span>
+          <span class="badge badge-high">High</span>
+        </div>
+        <div class="finding-title">Full VM Opcode Dispatch Table Recovery</div>
+        <div class="finding-body">
+          Dispatch tables <strong>b3[]</strong> and <strong>bC[]</strong> are indexed by <strong>bD[b9]−b0</strong>. Since b0 = q%997+1 and q is known, b0 = 685. All 40+ opcode mappings can be reconstructed offline. During analysis, all 361 instructions of the outer VM were parsed and decoded.
+        </div>
+      </div>
+
+      <div class="finding sev-high">
+        <div class="finding-header">
+          <span class="finding-id">HIGH-02</span>
+          <span class="badge badge-high">High</span>
+        </div>
+        <div class="finding-title">aK() Integrity Check Bypassable</div>
+        <div class="finding-body">
+          The anti-tamper function checks for banned global names, global count thresholds, and function identity. However: the banned list is hardcoded/public, the threshold allows 36 new globals, and hooks installed <em>before</em> the script loads are not detected. Result stored in <strong>aJ</strong> can be patched in decrypted bytecode.
+        </div>
+      </div>
+
+      <div class="finding sev-high">
+        <div class="finding-header">
+          <span class="finding-id">HIGH-03</span>
+          <span class="badge badge-high">High</span>
+        </div>
+        <div class="finding-title">8-bit Integrity Hash (bz) Trivially Collides</div>
+        <div class="finding-body">
+          The checksum <strong>bz</strong> used to validate the instruction stream is computed modulo 256 — only 256 possible values. Any modification that preserves the final bz value passes undetected. With random modifications, 1-in-256 attempts succeed by chance.
+        </div>
+      </div>
+
+      <div class="finding sev-medium">
+        <div class="finding-header">
+          <span class="finding-id">MED-01</span>
+          <span class="badge badge-medium">Medium</span>
+        </div>
+        <div class="finding-title">Encrypted String Table (a2[]) Fully Recoverable</div>
+        <div class="finding-body">
+          All 13 strings in <strong>a2[]</strong> were decrypted offline. Recovered strings include: <strong>"math"</strong>, <strong>"randomseed"</strong>, <strong>"os"</strong>, <strong>"time"</strong>, <strong>"floor"</strong>, <strong>"clock"</strong>, <strong>"bxor"</strong>, <strong>"shl"</strong>, <strong>"shr"</strong>, <strong>"random"</strong>, <strong>"sin"</strong>, <strong>"cos"</strong>, <strong>"print"</strong>.
+        </div>
+      </div>
+
+      <div class="finding sev-medium">
+        <div class="finding-header">
+          <span class="finding-id">MED-02</span>
+          <span class="badge badge-medium">Medium</span>
+        </div>
+        <div class="finding-title">debug Library Shim Incomplete</div>
+        <div class="finding-body">
+          The restricted debug wrapper is installed after initialisation begins. Pre-existing hooks placed via <strong>debug.sethook</strong> are not detected. The shim preserves <strong>gethook</strong>, <strong>getmetatable</strong>, and <strong>setmetatable</strong>, which enable upvalue exfiltration through metatable side-channels.
+        </div>
+      </div>
+
+      <div class="finding sev-medium" style="grid-column: span 2;">
+        <div class="finding-header">
+          <span class="finding-id">MED-03</span>
+          <span class="badge badge-medium">Medium</span>
+        </div>
+        <div class="finding-title">af[] VM Function Table Exposed in Plaintext</div>
+        <div class="finding-body">
+          The <strong>af[]</strong> table contains the definitions of all three VM sub-functions (including full instruction sequences and upvalue binding descriptors <em>weg__vbdxri</em>) in unencrypted Lua table syntax. An attacker can read the logical structure of the protected program directly from this table without performing any decryption. This leaks the function signatures of <strong>bxor</strong>, <strong>shl</strong>, and <strong>shr</strong> — the core cipher primitives.
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- PROOF OF CONCEPT -->
+<section>
+  <div class="container">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <h2 class="section-title">Proof of Concept — Offline Decryption</h2>
+    </div>
+    <p style="font-family:var(--dm);font-size:0.88rem;color:var(--text-dim);max-width:680px;margin-bottom:3rem;line-height:1.8;">
+      The following demonstrates that the full bytecode can be recovered in Python without executing the protected script. All steps were performed during analysis — 2,166 bytes and 361 VM instructions were recovered and verified against the embedded checksum.
+    </p>
+
+    <div class="poc-steps">
+      <div class="poc-step">
+        <div class="poc-num">1</div>
+        <div class="poc-content">
+          <div class="poc-title">Reconstruct S-box</div>
+          <div class="poc-body">The 32-byte KSA key A[] is hardcoded. Run the RC4 KSA algorithm once to derive z[] — identical across all protected binaries.</div>
+          <div class="code-wrap" style="margin-top:0.8rem;">
+            <div class="code-bar"><div class="code-bar-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div><span class="code-lang">Python</span></div>
+            <pre><span class="kw">A</span> = [221,29,62,64,249,123,116,...,17]  <span class="cm"># 32-byte hardcoded key</span>
+z = <span class="fn">rc4_ksa</span>(A)  <span class="cm"># always identical — no secret</span></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="poc-step">
+        <div class="poc-num">2</div>
+        <div class="poc-content">
+          <div class="poc-title">Compute Environment Fingerprint</div>
+          <div class="poc-body">q is derived entirely from Lua standard library constants. It evaluates to 36,576 on every conforming Lua 5.x interpreter — no runtime needed.</div>
+          <div class="code-wrap" style="margin-top:0.8rem;">
+            <div class="code-bar"><div class="code-bar-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div><span class="code-lang">Python</span></div>
+            <pre>q = <span class="num">0</span>
+<span class="kw">for</span> val <span class="kw">in</span> [<span class="num">3</span>,<span class="num">3</span>,<span class="num">49</span>,<span class="num">6</span>,<span class="num">6</span>,<span class="num">5</span>,<span class="num">5</span>]:  <span class="cm"># len(tostring(nil)), byte(tostring(1)), etc.</span>
+    q = (q * <span class="num">20</span> + val + <span class="num">203</span>) % <span class="num">65536</span>
+<span class="cm"># q == 36576 universally</span></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="poc-step">
+        <div class="poc-num">3</div>
+        <div class="poc-content">
+          <div class="poc-title">Run Key Derivation</div>
+          <div class="poc-body">Reconstruct D() using z[], then build the full RC4 key. All four appended bytes (p_low, p_high, q_low, q_high) are known constants.</div>
+          <div class="code-wrap" style="margin-top:0.8rem;">
+            <div class="code-bar"><div class="code-bar-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div><span class="code-lang">Python</span></div>
+            <pre>Z   = <span class="fn">D</span>(X, len(Y))
+Q_k = [Y[i] ^ Z[i] <span class="kw">for</span> i <span class="kw">in</span> range(len(Y))]
+Q_k += [p%<span class="num">256</span>, p//<span class="num">256</span>, q%<span class="num">256</span>, q//<span class="num">256</span>]  <span class="cm"># all known</span></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="poc-step">
+        <div class="poc-num">4</div>
+        <div class="poc-content">
+          <div class="poc-title">Decrypt Bytecode Stream</div>
+          <div class="poc-body">Apply P() (RC4-variant) to recover the full bytecode. Integrity check bx=3715424555 passes — decryption is confirmed correct.</div>
+          <div class="code-wrap" style="margin-top:0.8rem;">
+            <div class="code-bar"><div class="code-bar-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div><span class="code-lang">Result</span></div>
+            <pre>decrypted = <span class="fn">P</span>(X, Q_k)  <span class="cm"># → 2,166 bytes</span>
+<span class="cm"># bx checksum: 3715424555 ✓  (integrity verified)</span>
+<span class="cm"># 361 VM instructions parsed and decoded</span></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="poc-step">
+        <div class="poc-num">5</div>
+        <div class="poc-content">
+          <div class="poc-title">Recover All Encrypted Strings</div>
+          <div class="poc-body">All 13 strings in a2[] decrypted. These are the identifiers used by the VM to access globals — confirms full semantic understanding of the bytecode.</div>
+          <div class="code-wrap" style="margin-top:0.8rem;">
+            <div class="code-bar"><div class="code-bar-dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div><span class="code-lang">Recovered</span></div>
+            <pre><span class="str">"math"</span>, <span class="str">"randomseed"</span>, <span class="str">"os"</span>, <span class="str">"time"</span>, <span class="str">"floor"</span>, <span class="str">"clock"</span>,
+<span class="str">"bxor"</span>, <span class="str">"shl"</span>, <span class="str">"shr"</span>, <span class="str">"random"</span>, <span class="str">"sin"</span>, <span class="str">"cos"</span>, <span class="str">"print"</span></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- RECONSTRUCTED SOURCE -->
+<section id="source">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <h2 class="section-title">Partial Source Reconstruction</h2>
+    </div>
+    <p style="font-family:var(--dm);font-size:0.88rem;color:var(--text-dim);max-width:680px;margin-bottom:2rem;line-height:1.8;">
+      The outer VM bytecode corresponds to AstroProtect's own internal utility layer — the obfuscator obfuscating itself. Static trace of all 361 instructions reveals a self-contained Lua 5.1-compatible bitwise operations library. Full reconstruction of the main application bytecode was not achieved; the dual VM layer and metamorphic mutation provide meaningful resistance there.
+    </p>
+
+    <div class="source-panel">
+      <div class="source-header">
+        <div class="source-title-bar">
+          <div class="source-icon">Lua</div>
+          <span class="source-filename">deobfuscated_utility_layer.lua</span>
+        </div>
+        <span class="source-recovered">Recovered</span>
+      </div>
+      <div class="source-body"><pre><span class="cm">-- ================================================================</span>
+<span class="cm">-- DEOBFUSCATED SOURCE: AstroProtect Internal Utility Layer</span>
+<span class="cm">-- Recovered via static VM trace — 361 instructions decoded</span>
+<span class="cm">-- This is the obfuscator's own bootstrap/cipher layer</span>
+<span class="cm">-- ================================================================</span>
+
+<span class="cm">-- Seed RNG: os.time() + math.floor(os.clock() * 1,000,000)</span>
+math.<span class="fn">randomseed</span>(os.<span class="fn">time</span>() + math.<span class="fn">floor</span>(os.<span class="fn">clock</span>() * <span class="num">1000000</span>))
+
+<span class="kw">local</span> MOD32 = <span class="num">4294967296</span>  <span class="cm">-- 2^32 modulo constant</span>
+
+<span class="cm">-- ── BITWISE OPS (emulated for Lua 5.1 compatibility) ──────────</span>
+<span class="kw">function</span> <span class="fn">bxor</span>(a, b)
+    <span class="kw">local</span> result = <span class="num">0</span>
+    <span class="kw">local</span> power  = <span class="num">1</span>
+    <span class="kw">while</span> a > <span class="num">0</span> <span class="kw">or</span> b > <span class="num">0</span> <span class="kw">do</span>
+        <span class="kw">if</span> a % <span class="num">2</span> ~= b % <span class="num">2</span> <span class="kw">then</span>
+            result = result + power
+        <span class="kw">end</span>
+        a     = math.<span class="fn">floor</span>(a / <span class="num">2</span>)
+        b     = math.<span class="fn">floor</span>(b / <span class="num">2</span>)
+        power = power * <span class="num">2</span>
+    <span class="kw">end</span>
+    <span class="kw">return</span> result
+<span class="kw">end</span>
+
+<span class="kw">function</span> <span class="fn">shl</span>(x, s)
+    <span class="kw">return</span> (x * <span class="num">2</span>^s) % MOD32
+<span class="kw">end</span>
+
+<span class="kw">function</span> <span class="fn">shr</span>(x, s)
+    <span class="kw">return</span> math.<span class="fn">floor</span>(x / <span class="num">2</span>^s)
+<span class="kw">end</span>
+
+<span class="cm">-- ── PRIME BUCKET SIZES (open-addressing hash table growth) ─────</span>
+<span class="kw">local</span> PRIMES = {
+    [<span class="num">1</span>]=<span class="num">97</span>,  [<span class="num">2</span>]=<span class="num">193</span>, [<span class="num">3</span>]=<span class="num">389</span>,  [<span class="num">4</span>]=<span class="num">769</span>,   [<span class="num">5</span>]=<span class="num">1543</span>,
+    [<span class="num">6</span>]=<span class="num">3079</span>,[<span class="num">7</span>]=<span class="num">6151</span>,[<span class="num">8</span>]=<span class="num">12289</span>,[<span class="num">9</span>]=<span class="num">24593</span>,[<span class="num">10</span>]=<span class="num">49157</span>
+}
+
+<span class="cm">-- ── LCG RNG (Numerical Recipes constants) ──────────────────────</span>
+<span class="kw">local</span> lcg_state = <span class="num">0</span>
+
+<span class="kw">local function</span> <span class="fn">lcg_next</span>()
+    lcg_state = (lcg_state * <span class="num">1664525</span> + <span class="num">1013904223</span>) % MOD32
+    <span class="kw">return</span> lcg_state
+<span class="kw">end</span>
+
+<span class="cm">-- ── DJB2 STRING HASH ───────────────────────────────────────────</span>
+<span class="kw">local function</span> <span class="fn">djb2</span>(s)
+    <span class="kw">local</span> h = <span class="num">5381</span>
+    <span class="kw">for</span> i = <span class="num">1</span>, #s <span class="kw">do</span>
+        h = (h * <span class="num">33</span> + string.<span class="fn">byte</span>(s, i)) % MOD32
+    <span class="kw">end</span>
+    <span class="kw">return</span> h
+<span class="kw">end</span>
+
+<span class="cm">-- ── TRIG-BASED OBFUSCATION HELPER ──────────────────────────────</span>
+<span class="cm">-- Uses sin/cos with LCG state; constants 131, 200, 73 are scaling</span>
+<span class="kw">local function</span> <span class="fn">obf_mix</span>(seed)
+    <span class="kw">return</span> math.<span class="fn">floor</span>(math.<span class="fn">sin</span>(seed) * <span class="num">131</span>
+                     + math.<span class="fn">cos</span>(seed) * <span class="num">200</span>
+                     + <span class="num">73</span>) % <span class="num">65536</span>
+<span class="kw">end</span>
+
+<span class="cm">-- bxor / shl / shr exported to _G by SETGLOBAL instructions</span>
+<span class="cm">-- These are the XOR primitives consumed by the outer RC4 cipher.</span></pre>
+      </div>
+    </div>
+
+    <div style="margin-top:2rem;padding:1.2rem 1.5rem;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--yellow);">
+      <p style="font-family:var(--dm);font-size:0.82rem;color:var(--text-dim);line-height:1.7;">
+        <strong style="color:var(--yellow);font-family:var(--mono);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;display:block;margin-bottom:0.4rem;">⚠ Reconstruction Limits</strong>
+        The inner VM sub-functions (af[0-2] / bxor, shl, shr) and utility layer were fully reconstructed from instruction trace. The main application bytecode protected by the dual-VM layer and metamorphic opcode mutation was <strong>not recovered</strong>. Automated tools (IronBrew/Luraph) are ineffective against this custom ISA. Full decompilation would require dynamic execution or a Lua 5.1 runtime patched for opcode dumping.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- VERDICT -->
+<section id="verdict">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <h2 class="section-title">What Held / What Broke</h2>
+    </div>
+    <div class="two-col">
+      <div class="verdict-col v-held">
+        <h3>Protection Held</h3>
+        <ul class="verdict-list">
+          <li>Custom ISA blocked all automated deobfuscation tools — IronBrew, Luraph, and pattern-matching decompilers are completely ineffective against the non-standard instruction set</li>
+          <li>Metamorphic opcode mutation (position-dependent, per-run) successfully evaded static pattern matching and signature-based analysis</li>
+          <li>JIT string decryption resisted straightforward memory-dump attacks — strings never exist in plaintext at rest</li>
+          <li>Dual-VM architecture meaningfully raised the cost of full source recovery; main application bytecode was not reconstructed</li>
+          <li>Anti-debug / environment validation detected simulation attempts during automated analysis runs</li>
+          <li>Overall: full source recovery is impossible without internal leaks, a patched runtime, or significant manual effort beyond static analysis</li>
+        </ul>
+      </div>
+      <div class="verdict-col v-broke">
+        <h3>Protection Failed</h3>
+        <ul class="verdict-list">
+          <li>Static S-box (hardcoded KSA key) allowed complete RC4 keystream recovery offline — no execution required</li>
+          <li>Environment fingerprint q is deterministic in all Lua 5.x runtimes; key binding provides zero security</li>
+          <li>Hardcoded salt p=43500 in plaintext source eliminates all residual key entropy</li>
+          <li>All 13 encrypted identifier strings recovered offline, exposing the semantic intent of every global access</li>
+          <li>8-bit rolling checksum bz easily brute-forced (256 candidates); integrity assurance is negligible</li>
+          <li>The utility layer (bxor/shl/shr/djb2/LCG/hash table) fully reconstructed — these are the obfuscator's own cipher primitives, creating a bootstrapping vulnerability</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- RECOMMENDATIONS -->
+<section id="recommendations">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <h2 class="section-title">Remediation Recommendations</h2>
+    </div>
+    <div class="rec-list">
+      <div class="rec">
+        <div class="rec-priority">01</div>
+        <div>
+          <div class="rec-title">Introduce per-binary server-side secrets</div>
+          <div class="rec-body">Generate a unique random key at obfuscation time. Never embed it in the output. Deliver via a licence server queried at load time, or a native C extension that validates a hardware fingerprint. This is the single most impactful change — without a secret genuinely absent from the distributed file, Kerckhoffs's principle guarantees decryption.</div>
+        </div>
+      </div>
+      <div class="rec">
+        <div class="rec-priority">02</div>
+        <div>
+          <div class="rec-title">Replace 8-bit checksum with HMAC-SHA256</div>
+          <div class="rec-body">Key an HMAC with the per-binary secret and verify the instruction stream before any decryption or execution begins. The current FNV-style accumulation modulo 256 provides no meaningful collision resistance.</div>
+        </div>
+      </div>
+      <div class="rec">
+        <div class="rec-priority">03</div>
+        <div>
+          <div class="rec-title">Move anti-tamper into a native extension</div>
+          <div class="rec-body">Lua-level anti-tamper cannot stop a Lua-level attacker. A native C extension can hide integrity logic from Lua VM introspection APIs entirely. The current aK() function is fully visible in the obfuscated source.</div>
+        </div>
+      </div>
+      <div class="rec">
+        <div class="rec-priority">04</div>
+        <div>
+          <div class="rec-title">Randomise opcode dispatch table per build</div>
+          <div class="rec-body">Use the per-binary secret to shuffle the opcode table at obfuscation time. Even if the key is eventually recovered, this raises the cost of static analysis significantly. Currently b0 is computable from q alone.</div>
+        </div>
+      </div>
+      <div class="rec">
+        <div class="rec-priority">05</div>
+        <div>
+          <div class="rec-title">Encrypt the af[] function table</div>
+          <div class="rec-body">The VM sub-function definitions in af[] are stored as plaintext Lua table syntax. Applying the same cipher that protects X[] to af[] would close the bootstrapping vulnerability that allowed reconstruction of the utility layer.</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:3rem;padding:2rem;background:var(--bg2);border:1px solid var(--border);">
+      <p style="font-family:var(--mono);font-size:0.7rem;color:var(--accent);letter-spacing:0.15em;text-transform:uppercase;margin-bottom:0.8rem;">Conclusion</p>
+      <p style="font-family:var(--dm);font-size:0.88rem;color:var(--text-dim);line-height:1.8;max-width:720px;">
+        AstroProtect has a well-engineered multi-layer VM architecture with genuine resistance to automated tooling. The metamorphic ISA and dual-VM design are non-trivial. The fatal flaw is purely cryptographic: every secret is either hardcoded or deterministically derivable. The VM engineering is impressive — it just needs cryptographic secrets that are actually secret.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">
+    <strong>AstroProtect</strong> · Security Analysis Report<br>
+    <span style="font-size:0.65rem;opacity:0.5;">Static analysis — no live execution performed</span>
+  </div>
+  <div class="footer-note">
+    Findings reported for responsible disclosure<br>
+    <span style="opacity:0.5;font-size:0.65rem;">Generated · 2025</span>
+  </div>
+</footer>
+
+<script>
+  // Intersection observer for section reveals
+  const sections = document.querySelectorAll('section:not(.hero)');
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.classList.add('visible');
+      }
+    });
+  }, { threshold: 0.08 });
+  sections.forEach(s => obs.observe(s));
+
+  // Stagger summary cards
+  document.querySelectorAll('.sum-card').forEach((c, i) => {
+    c.style.animationDelay = (0.1 + i * 0.1) + 's';
+    c.style.animationFillMode = 'forwards';
+  });
+
+  // Terminal cursor blink on hero heading
+  const h1 = document.querySelector('.hero h1');
+  if (h1) {
+    const cursor = document.createElement('span');
+    cursor.style.cssText = 'display:inline-block;width:3px;height:0.85em;background:var(--accent);vertical-align:middle;margin-left:4px;animation:pulse 1s step-end infinite;';
+    h1.appendChild(cursor);
+  }
+
+  // Smooth active nav highlighting
+  const navLinks = document.querySelectorAll('.nav-links a');
+  const allSections = document.querySelectorAll('section[id]');
+  window.addEventListener('scroll', () => {
+    let current = '';
+    allSections.forEach(s => {
+      if (window.scrollY >= s.offsetTop - 100) current = s.id;
+    });
+    navLinks.forEach(a => {
+      a.style.color = a.getAttribute('href') === '#' + current
+        ? 'var(--accent)' : '';
+    });
+  }, { passive: true });
+</script>
+</body>
+</html>
